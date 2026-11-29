@@ -7,7 +7,7 @@ and safety/liveness proofs. For server failover recovery layered on top of this 
 
 ## Contents
 
-1. Terminology and identifiers
+1. Terminology, identifiers, and notation
 2. HTTP mapping and header summary
 3. Protocol mechanisms
 4. Committed history and total order
@@ -21,7 +21,7 @@ and safety/liveness proofs. For server failover recovery layered on top of this 
 
 ---
 
-## 1. Terminology and Identifiers
+## 1. Terminology, Identifiers, and Notation
 
 - **Conversation.** One logical client communicating with one logical server endpoint over a series
   of non-streamed HTTP `POST` RPCs.
@@ -43,6 +43,25 @@ and safety/liveness proofs. For server failover recovery layered on top of this 
 Because parallel requests may be in flight and responses may arrive out of order, the set of
 responses received by the client at any instant can be **non-contiguous** in `seq` (for example,
 received `{1, 2, 4}`, missing `3`). Request IDs themselves never have gaps.
+
+### Pseudocode Notation
+
+Algorithms and state machines in §4–§6 are written in **informal, Python-like imperative
+pseudocode** (language-agnostic, not executable as-is):
+
+- **Control flow and formatting:** Indentation defines block scope; `#` starts a comment; `;`
+  separates short sequential statements on the same line; standard keywords (`for ... in ...`,
+  `if / else if / else`, `while`, `return`) have their usual imperative meanings.
+- **Data structures:** `[]` denotes an ordered list, `{}` denotes a set or key-value map (indicated
+  by the comment), `x in C` tests membership, and `append`, `add`, `remove`, `drop`, and `pop`
+  mutate collections. `csv(list)` formats a list of integers as a comma-separated ASCII string.
+- **Tokens, hashes, and HTTP I/O:** `R<seq>` and `r<seq>` denote request and response history
+  events; `H0` denotes the initial hash seed `HashSeed("bidi_rpc/v1")` (§7). Forms such as
+  `POST ...`, `send 200 { ... }`, `resend 200 { ... }`, and `reply 503 ...` denote HTTP message
+  transmission. `assert` marks a runtime verification check active when optional `Bidi-Rpc-Hash`
+  checking is enabled.
+- **Atomicity:** Each state-machine handler (§5.2, §5.3, §6.2) executes atomically with respect to
+  local conversation state (serialized under a mutex in concurrent transports).
 
 ---
 
@@ -175,6 +194,7 @@ next_seq    = 1      # next request ID to assign
 received    = {}     # set of response IDs received
 pending_new = []     # responses received since previous request, in receipt order
 base        = 1      # 1 + longest contiguous prefix 1..m all in received
+history     = []     # ordered list of committed events (R<seq>, r<seq>)
 cur_hash    = H0     # running committed-history hash (§7)
 req_hash    = {}     # seq -> hash after committing R<seq>
 inflight    = {}     # seq -> frozen request to retransmit until answered
@@ -231,9 +251,11 @@ if not no_op:
 ```text
 committed_upto = 0    # highest seq with R1..R<committed_upto> all committed
 pending_reqs   = {}   # seq -> staged request waiting for earlier gaps to fill
+history        = []   # ordered list of committed events (R<seq>, r<seq>)
 cur_hash       = H0   # running committed-history hash (§7)
 req_hash       = {}   # seq -> hash after committing R<seq>
 resp_buffer    = {}   # seq -> buffered response payload, kept until acked
+awaiting       = {}   # set of replayed seqs still awaiting retransmission (failover.md)
 ```
 
 ### 6.2 On Receiving a Request `(seq, ack_base, ack_new, hash, payload)`

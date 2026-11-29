@@ -11,6 +11,21 @@ src/client/   bidi_rpc_http_client  — libcurl client transport (CurlTransport)
 src/server/   bidi_rpc_interceptor  — bidi_rpc as a google/net_http RequestInterceptor
 ```
 
+## Design Notes
+
+- **Transport-agnostic core (`src/core/`):** `BidiRpcClient` and `BidiRpcServer` contain all
+  protocol state machines with zero networking dependencies, so the same code runs over both the
+  simulated verification network and real HTTP transports.
+- **Client transport (`src/client/`):** `CurlTransport` is a thin C++ wrapper over `libcurl` whose
+  sole added behavior is client-side failure injection (randomly dropping outgoing requests or
+  incoming responses). Retries happen at the transport layer in `BidiRpcHttpClient` outside the
+  protocol core.
+- **Server interceptor (`src/server/`):** `BidiRpcInterceptor` integrates with the multi-threaded
+  [`google/net_http`](https://github.com/google/net_http) `RequestInterceptor` API as a reusable
+  framework library. `bidi_rpc` is transparent to RPC application logic, exposing the committed
+  total-ordered request/response history as the conversation state. Verification and demo setups
+  rely on client-side failure injection only.
+
 ## What Builds When
 
 The core and wire libraries always build. Each HTTP transport library builds automatically when its

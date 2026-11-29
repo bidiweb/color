@@ -20,8 +20,7 @@ request/response causality from serving infrastructure.
 HTTP client) while guaranteeing well-defined communication semantics even when multiple requests and
 responses are generated concurrently and may be arbitrarily dropped, duplicated, or reordered.
 
-→ Problem definition and communication properties: **[docs/spec.md](docs/spec.md)** ·
-implementation requirements: **[docs/requirements.md](docs/requirements.md)**
+→ Problem definition and communication properties: **[docs/spec.md](docs/spec.md)**
 
 ## 2. Implementation and Verification
 
